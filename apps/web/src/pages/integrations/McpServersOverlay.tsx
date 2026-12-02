@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type { BotMcpServer, McpServer } from "@rakazo/contracts";
-import { MCP_OAUTH_CLIENT_REQUIRED } from "@rakazo/contracts";
+import { isRemoteMcpTransport, MCP_OAUTH_CLIENT_REQUIRED } from "@rakazo/contracts";
 import {
   connectionSharingOrganization,
   isRetryableError,
@@ -382,7 +382,7 @@ export function McpServersOverlay({
 
   function renderServer(server: McpServer) {
     const oauth =
-      (server.transport !== "stdio" || server.oauthClientId) && !needsOAuthClient(server);
+      (isRemoteMcpTransport(server.transport) || server.oauthClientId) && !needsOAuthClient(server);
     // A working server does not need signing in up front, so the action waits in its menu.
     const signInFirst =
       oauth &&

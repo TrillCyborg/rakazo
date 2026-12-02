@@ -7,6 +7,12 @@ export const McpTransportSchema = z.enum(["streamable_http", "sse", "stdio"]);
 export type McpTransport = z.infer<typeof McpTransportSchema>;
 /** A saved server can also be `local`: it runs on its owner's computer, and only the desktop app adds one. */
 export const McpServerTransportSchema = z.enum([...McpTransportSchema.options, "local"]);
+export type McpServerTransport = z.infer<typeof McpServerTransportSchema>;
+
+/** Reached over the network at a URL, so it can be edited here and sign in with OAuth. */
+export function isRemoteMcpTransport(transport: McpServerTransport): boolean {
+  return transport === "streamable_http" || transport === "sse";
+}
 
 export const McpRemoteEndpointSchema = z
   .string()

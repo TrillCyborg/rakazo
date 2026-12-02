@@ -1,4 +1,5 @@
 import type { McpServer, McpServerConfigInput } from "@rakazo/contracts";
+import { isRemoteMcpTransport } from "@rakazo/contracts";
 import { mcpEditedHeaderName, mcpOAuthClientInput, mcpServerHeaders } from "@rakazo/core";
 
 /** What the edit screen can change on a remote server; secrets start blank and blank keeps them. */
@@ -56,12 +57,12 @@ export function remoteMcpServerChanged(server: McpServer, edit: RemoteMcpServerE
   );
 }
 
-/** A remote server's saved settings with the edits applied; a stdio server has none. */
+/** A remote server's saved settings with the edits applied; any other server has none. */
 export function remoteMcpServerUpdate(
   server: McpServer,
   edit: RemoteMcpServerEdit,
 ): McpServerConfigInput | null {
-  if (server.transport === "stdio") return null;
+  if (!isRemoteMcpTransport(server.transport)) return null;
   return {
     slug: server.slug,
     name: edit.name.trim(),
