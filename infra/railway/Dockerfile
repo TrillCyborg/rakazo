@@ -6,6 +6,10 @@ RUN /tmp/apt-security.sh \
   && rm -rf /var/lib/apt/lists/*
 RUN corepack enable
 RUN npm install --global --ignore-scripts npm@11.21.2 && npm cache clean --force
+# The Claude Code CLI, for a single-person deploy that sets PI_DEFAULT_PROVIDER=claude-code.
+# Its install script fetches the platform binary, so scripts stay on for this one package.
+ARG CLAUDE_CODE_VERSION=2.1.331
+RUN npm install --global @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} && npm cache clean --force
 WORKDIR /app
 COPY --chmod=755 . .
 RUN pnpm install --frozen-lockfile
