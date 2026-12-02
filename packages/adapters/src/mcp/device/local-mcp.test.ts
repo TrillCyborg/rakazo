@@ -8,6 +8,7 @@ import type {
 } from "../../computers/host/user-device-protocol.js";
 import { isLocalMcpRequest } from "../../computers/host/user-device-protocol.js";
 import { UserDeviceOfflineError } from "../../devices/transport/desktop-forwarding.js";
+import { McpConnector } from "../mcp-connector.js";
 import { McpSession } from "../mcp-transport.js";
 import type { LocalMcpServerConfig } from "./local-mcp-host.js";
 import { createLocalMcpHost, localMcpFingerprint } from "./local-mcp-host.js";
@@ -93,6 +94,9 @@ function connectedComputer(approved = true) {
       host.close();
       for (const fail of open) fail(new Error("Your computer disconnected"));
     },
+    reconnect() {
+      online = true;
+    },
   };
 }
 
@@ -153,6 +157,47 @@ describe("local MCP over the user-device channel", () => {
       await vi.waitFor(() => expect(session.open).toBe(false));
     } finally {
       await session.close();
+    }
+  });
+
+  it("says the computer is offline when it went away, and offers its tools again once it is back", async () => {
+    const { gateway, disconnect, reconnect } = connectedComputer();
+    const server = {
+      id: "local-1",
+      slug: "local-echo",
+      name: "echo",
+      transport: "local",
+      command: "echo",
+      deviceId: "d1",
+      userId: "u1",
+      secretId: null,
+      args: [],
+      revision: 1,
+    };
+    const assignment = { botId: "b1", spaceId: "w1", userId: "u1", allowAllTools: true, server };
+    const prisma = {
+      mcpServer: { findMany: async () => [], findFirst: async () => null },
+      botMcpServer: { findMany: async () => [assignment], findFirst: async () => assignment },
+    };
+    const connector = new McpConnector(prisma as never, {} as never, { devices: () => gateway });
+    const context = {
+      spaceId: "w1",
+      userId: "u1",
+      botId: "b1",
+      signal: new AbortController().signal,
+      ownComputer: true,
+    } as never;
+    const names = async () => (await connector.discoverTools(context)).map((tool) => tool.name);
+    try {
+      expect(await names()).toEqual(["mcp__local-echo__echo"]);
+      disconnect();
+      const offline = await connector.discoverTools(context);
+      expect(offline.map((tool) => tool.name)).toEqual(["mcp__local-echo__unavailable"]);
+      expect(offline[0]?.description).toContain("the computer that runs it is offline");
+      reconnect();
+      expect(await names()).toEqual(["mcp__local-echo__echo"]);
+    } finally {
+      await connector.close();
     }
   });
 });

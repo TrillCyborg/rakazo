@@ -33,6 +33,7 @@ import { getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
 import type { UserDeviceGateway } from "../computers/host/user-device-protocol.js";
+import { UserDeviceOfflineError } from "../devices/transport/desktop-forwarding.js";
 import {
   combineSignals,
   redactConnectorPayload,
@@ -282,6 +283,24 @@ export type McpConnectorOptions = {
   /** Reaches MCP servers that run on users' own computers; read when a server connects. */
   devices?: () => UserDeviceGateway | undefined;
 };
+
+const LOCAL_MCP_OFFLINE =
+  "the computer that runs it is offline. Ask the user to open the Rakazo desktop app on that computer";
+
+/** Connects to a server on the user's computer, saying plainly when that computer is offline. */
+async function connectLocalMcp(
+  session: McpSession,
+  transport: LocalMcpTransport,
+  options: { signal?: AbortSignal; timeoutMs?: number },
+) {
+  try {
+    await session.connectTransport(transport, options);
+  } catch (error) {
+    if (error instanceof UserDeviceOfflineError)
+      throw new McpConnectFailure(LOCAL_MCP_OFFLINE, "unreachable");
+    throw error;
+  }
+}
 
 /** A server on the user's own computer counts only in a run its owner started themself. */
 function usableServers(context: AdapterContext) {
@@ -651,7 +670,13 @@ export class McpConnector implements ConnectorProvider {
           this.unavailable.set(key, reason);
           // A cancelled run says nothing about the server, and an install that outlived the
           // deadline is still on its way.
-          if (!context.signal.aborted && !this.installing.has(key)) {
+          // Checking a computer is only a database read, so it is tried again on every run:
+          // its tools come back as soon as the desktop app reconnects.
+          if (
+            !context.signal.aborted &&
+            !this.installing.has(key) &&
+            server.transport !== LOCAL_MCP_TRANSPORT
+          ) {
             void this.recordHealth(
               assignment.server.id,
               { status: "error", message: reason },
@@ -1128,6 +1153,15 @@ export class McpConnector implements ConnectorProvider {
     options?: { recordHealth?: boolean },
   ): Promise<McpSession> {
     const sessionKey = this.sessionKey(server, context);
+    // The relay to a computer closes when that computer goes offline, so a closed one is replaced.
+    const closed = this.sessions.get(sessionKey);
+    if (
+      server.transport === LOCAL_MCP_TRANSPORT &&
+      closed &&
+      !closed.session.open &&
+      !this.inFlight.get(closed.session)
+    )
+      await this.evict(sessionKey);
     const existing = this.sessions.get(sessionKey);
     if (existing && existing.revision === server.revision) {
       existing.lastUsedAt = Date.now();
@@ -1309,7 +1343,8 @@ export class McpConnector implements ConnectorProvider {
           );
         if (server.userId !== context.userId || !context.ownComputer)
           throw new McpConnectFailure("This MCP server is not available in this chat", "reconnect");
-        await session.connectTransport(
+        await connectLocalMcp(
+          session,
           new LocalMcpTransport(devices, {
             userId: server.userId,
             deviceId: server.deviceId,
