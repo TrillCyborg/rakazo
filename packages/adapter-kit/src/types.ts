@@ -29,6 +29,8 @@ export interface AdapterContext {
   /** When releasing a screen after cancel, also stop orphaned browser work on that screen. */
   cancelRunWork?: boolean;
   signal: AbortSignal;
+  /** The bot owner started this run themself, so it may reach their own computer's MCP servers. */
+  ownComputer?: boolean;
   /** Asks the person who owns the run a tool server's question and waits for the answer. Absent
    * when the run has nobody to ask; the question is then declined. */
   askPerson?: ToolAsk;

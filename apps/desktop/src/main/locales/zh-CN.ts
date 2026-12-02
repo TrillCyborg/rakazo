@@ -236,4 +236,7 @@ export const ZH_CN_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "允许“{name}”显示通知吗？",
   "{name} was removed.": "“{name}”已被移除。",
   "Move to Trash": "移到废纸篓",
+  "Let bots use the MCP server “{name}”?": "允许机器人使用 MCP 服务器“{name}”吗？",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "{host} 上的机器人可以用你账户的权限在你的电脑上启动以下内容：",
 };

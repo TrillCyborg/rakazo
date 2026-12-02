@@ -257,4 +257,7 @@ export const RU_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "Разрешить {name} показывать уведомления?",
   "{name} was removed.": "{name} удалено.",
   "Move to Trash": "Переместить в Корзину",
+  "Let bots use the MCP server “{name}”?": "Разрешить ботам использовать MCP-сервер «{name}»?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "Боты на {host} смогут запускать это на вашем компьютере с правами вашей учётной записи:",
 };

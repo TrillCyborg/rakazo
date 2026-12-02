@@ -526,6 +526,27 @@ export class McpSession {
     }
   }
 
+  /** Connects over a transport the caller built, such as one relayed to the user's computer. */
+  async connectTransport(
+    transport: Transport,
+    options?: { signal?: AbortSignal; timeoutMs?: number },
+  ) {
+    if (this.connected || this.connecting)
+      throw new Error("MCP session is already connected or connecting");
+    this.transport = transport;
+    const timeout = options?.timeoutMs ?? 15_000;
+    const signal = combineSignals(options?.signal, AbortSignal.timeout(timeout));
+    this.connecting = this.client
+      .connect(transport, { signal, timeout })
+      .then(() => {
+        this.connected = true;
+      })
+      .finally(() => {
+        this.connecting = undefined;
+      });
+    await this.connecting;
+  }
+
   /** `refresh` skips the cached list, e.g. to check the server is still reachable. */
   async listTools(options?: {
     signal?: AbortSignal;

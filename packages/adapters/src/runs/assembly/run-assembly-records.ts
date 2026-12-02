@@ -55,6 +55,7 @@ import {
   loadRunOrigin,
   RunOriginUnauthorizedError,
 } from "../lifecycle/run-origin.js";
+import { userComputerOwner } from "../tools/run-tools-user-computer.js";
 import { runReplaysToolHistory } from "../turn/tool-step-calls.js";
 import { restoreTurnCheckpoint } from "../turn/turn-checkpoint.js";
 import type { HistoryReach } from "./run-instructions.prompt.js";
@@ -386,7 +387,20 @@ export async function connectRun(
 ) {
   const { executorDeps } = services;
   const { deps, run, runId, fence, computerLease, lease } = hold;
-  const { bot, configuredMemory, storedConnections, thread } = parts.records;
+  const { bot, configuredMemory, storedConnections, thread, origin, messages } = parts.records;
+  // MCP servers on the owner's own computer: only chats the owner starts, never routines.
+  const ownComputer = Boolean(
+    userComputerOwner({
+      trigger: parts.records.conversationRun.trigger,
+      sourceRole: (
+        origin?.sourceMessage ?? messages.find((message) => message.id === run.sourceMessageId)
+      )?.role,
+      messagingChannelRun: parts.records.nonOwnerChatRun,
+      runUserId: run.userId,
+      botUserId: bot.userId,
+      ownerComputerRoutine: false,
+    }),
+  );
   const runAbortController = new AbortController();
   hold.abort.controller = runAbortController;
   if (!lease.valid) runAbortController.abort();
@@ -420,6 +434,7 @@ export async function connectRun(
     runId,
     screenLeaseId: screenLeaseIdForRun(computerLease, runId, fence),
     signal: runAbortController.signal,
+    ownComputer,
     ...connectedContext(connectedPlugins),
     connectedProviders: connectedComposio.map((row) => row.provider),
   };

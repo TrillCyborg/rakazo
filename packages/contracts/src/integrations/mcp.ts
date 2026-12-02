@@ -5,6 +5,8 @@ import { MCP_OAUTH_CLIENT_REQUIRED } from "./connector-errors.js";
 
 export const McpTransportSchema = z.enum(["streamable_http", "sse", "stdio"]);
 export type McpTransport = z.infer<typeof McpTransportSchema>;
+/** A saved server can also be `local`: it runs on its owner's computer, and only the desktop app adds one. */
+export const McpServerTransportSchema = z.enum([...McpTransportSchema.options, "local"]);
 
 export const McpRemoteEndpointSchema = z
   .string()
@@ -288,7 +290,7 @@ export const McpServerSchema = z.object({
   slug: z.string(),
   name: z.string(),
   description: z.string(),
-  transport: McpTransportSchema,
+  transport: McpServerTransportSchema,
   endpoint: z.string().url().nullable(),
   command: z.string().nullable(),
   /** Arguments are stored encrypted and never returned. */

@@ -43,9 +43,11 @@ import { useBoundSpaceId, useSpaceRpc } from "../../lib/query/space-rpc";
 import type { ErrorDetails } from "../../lib/query/user-error";
 import { errorCode, errorDetails } from "../../lib/query/user-error";
 import { useOrganizations } from "../../lib/spaces/organizations";
+import type { EditableMcpServer } from "./McpServerForm";
 import {
   duplicateEnvNames,
   emptyMcpServerDraft,
+  isEditableMcpServer,
   McpServerForm,
   mcpServerConfig,
   mcpServerDraftFor,
@@ -178,7 +180,7 @@ export function McpServersOverlay({
   useEffect(() => {
     if (!editServerId || openedEditServer.current) return;
     const server = servers.find((item) => item.id === editServerId);
-    if (!server || !manageable(server)) return;
+    if (!server || !manageable(server) || !isEditableMcpServer(server)) return;
     openedEditServer.current = true;
     startEditing(server);
   }, [editServerId, servers]);
@@ -204,7 +206,7 @@ export function McpServersOverlay({
     );
   }
 
-  function startEditing(server: McpServer, showOAuthClient = needsOAuthClient(server)) {
+  function startEditing(server: EditableMcpServer, showOAuthClient = needsOAuthClient(server)) {
     resetForm();
     clearError();
     setEditing(server);
@@ -295,7 +297,7 @@ export function McpServersOverlay({
       setOauthPending((current) => (current === server.id ? null : current));
     } catch (err) {
       setOauthPending(null);
-      if (errorCode(err) === MCP_OAUTH_CLIENT_REQUIRED) {
+      if (errorCode(err) === MCP_OAUTH_CLIENT_REQUIRED && isEditableMcpServer(server)) {
         startEditing(server, true);
         void refresh().catch(() => undefined);
       }
@@ -457,15 +459,19 @@ export function McpServersOverlay({
                 <Ellipsis />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
-                <DropdownMenuItem onClick={() => startEditing(server)}>
-                  <Trans>Edit</Trans>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={testing || server.health.status === "installing"}
-                  onClick={() => void testServer(server)}
-                >
-                  <Trans>Test connection</Trans>
-                </DropdownMenuItem>
+                {isEditableMcpServer(server) ? (
+                  <>
+                    <DropdownMenuItem onClick={() => startEditing(server)}>
+                      <Trans>Edit</Trans>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={testing || server.health.status === "installing"}
+                      onClick={() => void testServer(server)}
+                    >
+                      <Trans>Test connection</Trans>
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
                 {oauth && !signInFirst ? (
                   <DropdownMenuItem disabled={pending} onClick={() => void connectOAuth(server)}>
                     {oauthActionLabel(server, pending)}

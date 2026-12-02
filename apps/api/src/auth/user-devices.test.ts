@@ -172,6 +172,10 @@ function setup() {
         ? { userId, sessionId: request.headers.get("x-test-session") ?? `${userId}-session` }
         : null;
     },
+    actor: async (request) => {
+      const userId = request.headers.get("x-test-user");
+      return userId ? { userId, spaceId: `${userId}-space` } : null;
+    },
     trustedOrigin: (origin) => origin === "http://app.test",
   });
   const pair = (

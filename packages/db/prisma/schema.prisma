@@ -268,6 +268,7 @@ model UserDevice {
   revokedAt   DateTime?
   revokedBy   String?
   connections UserDeviceConnection[]
+  mcpServers  McpServer[]
 
   @@index([userId, revokedAt])
   @@map("user_devices")
@@ -2666,7 +2667,11 @@ model McpServer {
   description   String            @default("")
   transport     String
   endpoint      String?
+  /// For a `local` server, its name in that computer's own MCP config, which holds its launch command.
   command       String?
+  /// The computer that runs a `local` server; it is unusable while that computer is offline.
+  deviceId      String?
+  device        UserDevice?       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
   /// Legacy plaintext; arguments now live in the encrypted secret, and `hasArgs` marks them.
   args          Json              @default("[]")
   hasArgs       Boolean           @default(false)
@@ -2698,6 +2703,7 @@ model McpServer {
   @@unique([organizationId, slug])
   @@index([spaceId, userId])
   @@index([installId])
+  @@index([deviceId])
   @@map("mcp_servers")
 }
 

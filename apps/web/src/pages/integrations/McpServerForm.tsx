@@ -97,9 +97,15 @@ export function emptyMcpServerDraft(transport: McpTransport): McpServerDraft {
   };
 }
 
+/** A server on someone's own computer is changed in the desktop app that runs it. */
+export type EditableMcpServer = McpServer & { transport: McpTransport };
+export function isEditableMcpServer(server: McpServer): server is EditableMcpServer {
+  return server.transport !== "local";
+}
+
 /** Stored values are never sent back to the client, so a blank one keeps what is stored. */
 export function mcpServerDraftFor(
-  server: McpServer,
+  server: EditableMcpServer,
   access: AgentAccess,
   showOAuthClient: boolean,
 ): McpServerDraft {
