@@ -117,6 +117,7 @@ import { mountBillingRoutes } from "./billing/billing-webhook.js";
 import { mountBotAccess, prepareMcpAuthorization } from "./bot-access/public-api-routes.js";
 import { createSpeechSummarizer } from "./calls/speech-summary.js";
 import { mountVoiceHttpRoutes } from "./calls/voice.js";
+import { createVoiceCallSockets } from "./calls/voice-call/voice-call-socket.js";
 import { homeRetentionSweep } from "./computers/home-retention.js";
 import { localSignupAdmitter, mountLocalComputerHost } from "./computers/local-settings.js";
 import { mountScreenTarget } from "./computers/screen-proxy.js";
@@ -182,6 +183,8 @@ export interface AppHandles extends AppLifecycle {
   notifications: NotificationProvider;
   executor: ReturnType<typeof createRunExecutor>;
   runtime: AgentRuntime;
+  /** Node `upgrade` listener for voice device calls and desktop device sockets. */
+  handleUpgrade: ReturnType<typeof createVoiceCallSockets>["handleUpgrade"];
 }
 
 // Startup and everything it schedules (pollers, team chat, the in-memory job
@@ -870,6 +873,10 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   mountAccountExportRoute(app, { prisma, auth, artifacts, home });
   mountAuditExportRoute(app, { prisma, sessionActor });
   mountVoiceHttpRoutes(app, { prisma, secrets, env }, (c) => sessionActor(c.req.raw), env);
+  const voiceCalls = createVoiceCallSockets(
+    { prisma, secrets, env, router, requestSession },
+    userDeviceHub?.handleUpgrade,
+  );
   mountAccountImportRoute(
     app,
     { ...spaceDeletionDeps, maxArtifactBytes: env.maxUploadSizeBytes },
@@ -956,7 +963,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     runtime,
     awaitIdle: inMemoryJobs ? () => inMemoryJobs.awaitIdle() : undefined,
     backgroundFailures: inMemoryJobs ? () => inMemoryJobs.failureCounts() : undefined,
-    handleUpgrade: userDeviceHub?.handleUpgrade,
+    handleUpgrade: voiceCalls.handleUpgrade,
     stop: (options = {}) => {
       if (!options.letRunsFinish) runDrain.end();
       stopped ??= (async () => {
@@ -972,6 +979,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         // Handlers still running would otherwise query the pool after it ends.
         const requestsSettled = settleWithTimeout(inFlight.settled(), REQUEST_DRAIN_MS);
         auth.disposeOidcDiscovery();
+        voiceCalls.close();
         await userDeviceHub?.close();
         await oauthLogins.abortAll();
         await stopReferralEmails?.();
