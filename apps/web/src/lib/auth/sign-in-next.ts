@@ -1,4 +1,8 @@
-import { BOT_MCP_CONSENT_PATH, COMPUTER_SIGN_IN_CALLBACK_PATH } from "@rakazo/contracts";
+import {
+  BOT_MCP_CONSENT_PATH,
+  COMPUTER_SIGN_IN_CALLBACK_PATH,
+  DEVICE_SIGN_IN_PATH,
+} from "@rakazo/contracts";
 import { isBotChatRouteId } from "@rakazo/core";
 
 export const MCP_OAUTH_CALLBACK_PATH = "/mcp/oauth/callback";
@@ -35,6 +39,8 @@ export function signInNext(next: string | null): string | null {
     next === "/admin" ||
     next === "/admin/plugins" ||
     next === "/admin/access" ||
+    // A device showing a sign-in code sends the person here.
+    next === DEVICE_SIGN_IN_PATH ||
     next === "/admin/defaults" ||
     // The model-connection email opens the connect step.
     next === "/onboarding/model" ||
