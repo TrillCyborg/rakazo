@@ -2,13 +2,15 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import { getLogger } from "@rakazo/logging";
 import { z } from "zod";
-import type { HostComputerRequest } from "../../computers/host/host-computer-protocol.js";
+import { HOST_COMPUTER_MAX_BYTES } from "../../computers/host/host-computer-protocol.js";
+import type {
+  UserDeviceRequest,
+  UserDeviceRevokeReason,
+} from "../../computers/host/user-device-protocol.js";
 import {
-  HOST_COMPUTER_MAX_BYTES,
-  hostComputerRequest,
-} from "../../computers/host/host-computer-protocol.js";
-import type { UserDeviceRevokeReason } from "../../computers/host/user-device-protocol.js";
-import { userDeviceRevokeReason } from "../../computers/host/user-device-protocol.js";
+  userDeviceRequest,
+  userDeviceRevokeReason,
+} from "../../computers/host/user-device-protocol.js";
 
 /** Internal API endpoints other processes forward to. Not under /api, so the public proxy never routes them. */
 export const USER_DEVICE_FORWARD_PATH = "/internal/user-devices/request";
@@ -72,7 +74,7 @@ export const userDeviceForwardBody = z.object({
   deviceId: z.string().min(1).max(64),
   userId: z.string().min(1).max(128),
   connectionId: z.string().min(1).max(64),
-  request: hostComputerRequest,
+  request: userDeviceRequest,
 });
 
 /** Sends a request to the API that holds an already-selected desktop connection. Never selects another device or retries a request. */
@@ -85,7 +87,7 @@ export class DesktopDeviceForwarder {
   async *frames(
     address: string,
     route: UserDeviceRoute,
-    request: HostComputerRequest,
+    request: UserDeviceRequest,
     signal: AbortSignal,
   ): AsyncIterable<unknown> {
     let response: Response;

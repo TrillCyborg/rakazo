@@ -22,8 +22,12 @@ describe("connecting a run", () => {
         abort: { controller: null },
       } as unknown as ConnectRunInput[1];
       const records = {
-        bot: { id: "bot-1" },
+        bot: { id: "bot-1", userId: "user-1" },
         thread: { id: "thread-1" },
+        conversationRun: { trigger: "user" },
+        messages: [],
+        nonOwnerChatRun: false,
+        origin: null,
         configuredMemory: null,
         storedConnections: [],
       } as unknown as ConnectRunInput[2]["records"];

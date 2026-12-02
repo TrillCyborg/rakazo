@@ -1,18 +1,38 @@
 import type { UserDeviceSummary } from "@rakazo/contracts";
 import { z } from "zod";
+import type { LocalMcpRequest } from "../../mcp/device/local-mcp-protocol.js";
+import {
+  LOCAL_MCP_SEND_DEADLINE_MS,
+  LOCAL_MCP_SESSION_DEADLINE_MS,
+  localMcpRequest,
+} from "../../mcp/device/local-mcp-protocol.js";
 import type { HostComputerRequest } from "./host-computer-protocol.js";
-import { hostComputerRequest } from "./host-computer-protocol.js";
+import { hostComputerDeadlineMs, hostComputerRequest } from "./host-computer-protocol.js";
 
 export const userDeviceRevokeReason = z.enum(["session-ended"]);
 /** Carries the revoke reason on a refused connection, which has no message to put it in. */
 export const USER_DEVICE_REVOKED_HEADER = "x-rakazo-device-revoked";
 export type UserDeviceRevokeReason = z.infer<typeof userDeviceRevokeReason>;
 
+/** Everything the server asks a desktop: work on this computer, or its local MCP servers. */
+export const userDeviceRequest = z.union([hostComputerRequest, localMcpRequest]);
+export type UserDeviceRequest = HostComputerRequest | LocalMcpRequest;
+
+export function isLocalMcpRequest(request: UserDeviceRequest): request is LocalMcpRequest {
+  return request.method === "mcpSession" || request.method === "mcpSend";
+}
+
+export function userDeviceDeadlineMs(request: UserDeviceRequest) {
+  if (request.method === "mcpSession") return LOCAL_MCP_SESSION_DEADLINE_MS;
+  if (request.method === "mcpSend") return LOCAL_MCP_SEND_DEADLINE_MS;
+  return hostComputerDeadlineMs(request);
+}
+
 export const userDeviceServerMessage = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("request"),
     id: z.string().min(1).max(64),
-    request: hostComputerRequest,
+    request: userDeviceRequest,
   }),
   z.object({ type: z.literal("cancel"), id: z.string().min(1).max(64) }),
   // "session-ended": the sign-in that paired it ended, so the next sign-in pairs again.
@@ -50,7 +70,7 @@ export interface UserDeviceGateway {
    */
   request<T>(
     userId: string,
-    request: HostComputerRequest,
+    request: UserDeviceRequest,
     signal: AbortSignal,
     deviceId?: string,
   ): AsyncIterable<T>;

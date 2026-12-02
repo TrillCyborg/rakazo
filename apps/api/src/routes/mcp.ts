@@ -245,6 +245,9 @@ export function mcpRoutes(ctx: RouterContext) {
           }
         }
       }
+      // Its launch settings live on the computer that runs it; only removing it happens here.
+      if (existing.transport === "local")
+        throw new ClientError("BAD_REQUEST", "Change this MCP server in the desktop app.");
       const config =
         "config" in input
           ? input.config

@@ -974,6 +974,30 @@ it("adds a server for chosen bots in one call that an older API refuses", async 
   }
 });
 
+it("never offers a sign-in for a server on someone's own computer", async () => {
+  const local = {
+    ...oauthServer("echo"),
+    transport: "local",
+    endpoint: null,
+    command: "echo",
+    oauthStatus: "none",
+    oauthClientId: null,
+    health: { status: "unknown" },
+  } as McpServer;
+  mocks.list.mockReset().mockResolvedValue([local]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(overlay()));
+    await vi.waitFor(() =>
+      expect(host.querySelector('button[aria-label="Actions for echo"]')).not.toBeNull(),
+    );
+    expect(host.textContent).not.toContain("Connect OAuth");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
 it("shows an organization server the member cannot manage without its actions", async () => {
   mocks.list
     .mockReset()

@@ -1,6 +1,6 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { mcpServerConnection } from "@rakazo/contracts";
+import { isRemoteMcpTransport, mcpServerConnection } from "@rakazo/contracts";
 import type { McpServerAccess } from "@rakazo/core";
 import { mcpHeaderEditValid, sameMcpServerAccess } from "@rakazo/core";
 import { mcpServerStatusLabel } from "@rakazo/i18n/plugin-catalog";
@@ -83,7 +83,7 @@ function McpServerScreen({ id }: { id: string }) {
     access: savedAccess,
     ...edits,
   };
-  const remote = server ? server.transport !== "stdio" : false;
+  const remote = server ? isRemoteMcpTransport(server.transport) : false;
   // An older API leaves `manageable` out, and every server it lists is the member's own.
   const manageable = server?.manageable !== false;
   const configChanged = Boolean(server && remote && remoteMcpServerChanged(server, draft));
@@ -199,7 +199,8 @@ function McpServerScreen({ id }: { id: string }) {
               value={test.pending ? t`Checking…` : mcpServerStatusLabel(state)}
               detail={state === "not_working" ? (server.health.message ?? undefined) : undefined}
             />
-            {manageable ? (
+            {/* A server on someone's own computer answers only that person's own chats. */}
+            {manageable && server.transport !== "local" ? (
               <SettingsRow
                 key="test"
                 title={t`Test connection`}

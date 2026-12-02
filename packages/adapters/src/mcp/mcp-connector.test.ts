@@ -4503,3 +4503,69 @@ it("drops a text block that repeats structuredContent while keeping errors intac
     await connector.close();
   }
 });
+
+describe("MCP servers on the user's own computer", () => {
+  const LOCAL = {
+    ...SERVER,
+    id: "local-1",
+    slug: "local-echo",
+    transport: "local",
+    endpoint: null,
+    command: "echo",
+    deviceId: "device-1",
+    userId: "u1",
+  };
+
+  function connectorWith(server: typeof LOCAL) {
+    const assignment = { ...ASSIGNMENT, serverId: server.id, server };
+    const prisma = {
+      mcpServer: NO_SHARED_SERVERS,
+      botMcpServer: {
+        findMany: vi.fn(async () => [assignment]),
+        findFirst: vi.fn(async () => assignment),
+      },
+    };
+    const request = vi.fn(() => {
+      throw new Error("must not reach the computer");
+    });
+    const connector = new McpConnector(prisma as never, {} as never, {
+      devices: () => ({ request }) as never,
+    });
+    return { connector, prisma, request };
+  }
+
+  const context = (ownComputer: boolean, userId = "u1") =>
+    ({
+      spaceId: "w1",
+      userId,
+      botId: "bot-1",
+      signal: new AbortController().signal,
+      ownComputer,
+    }) as never;
+
+  it("leaves them out of runs the owner did not start", async () => {
+    const { connector, prisma } = connectorWith(LOCAL);
+    try {
+      await connector.discoverTools(context(false));
+      expect(prisma.botMcpServer.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            server: expect.objectContaining({ NOT: { transport: "local" } }),
+          }),
+        }),
+      );
+    } finally {
+      await connector.close();
+    }
+  });
+
+  it("never reaches another account's computer", async () => {
+    const { connector, request } = connectorWith({ ...LOCAL, userId: "someone-else" });
+    try {
+      expect(await connector.discoverTools(context(true))).toEqual(unavailableOnly("local-echo"));
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      await connector.close();
+    }
+  });
+});

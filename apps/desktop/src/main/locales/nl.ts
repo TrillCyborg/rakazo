@@ -259,4 +259,7 @@ export const NL_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "{name} toestaan meldingen te tonen?",
   "{name} was removed.": "{name} is verwijderd.",
   "Move to Trash": "Verplaats naar prullenmand",
+  "Let bots use the MCP server “{name}”?": "Bots de MCP-server ‘{name}’ laten gebruiken?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "Bots op {host} kunnen dit met de rechten van je account op je computer starten:",
 };

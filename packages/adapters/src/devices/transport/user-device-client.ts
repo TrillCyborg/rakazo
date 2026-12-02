@@ -1,5 +1,6 @@
 import { USER_DEVICE_CONNECT_PATH } from "@rakazo/contracts";
 import { secureHttpOrigin } from "@rakazo/contracts/network-host";
+import { bestEffort } from "@rakazo/logging";
 import WebSocket from "ws";
 import type { HostComputerFrame } from "../../computers/host/host-computer-protocol.js";
 import { HOST_COMPUTER_MAX_BYTES } from "../../computers/host/host-computer-protocol.js";
@@ -10,11 +11,21 @@ import type {
   UserDeviceRevokeReason,
 } from "../../computers/host/user-device-protocol.js";
 import {
+  isLocalMcpRequest,
   USER_DEVICE_REVOKED_HEADER,
   userDeviceRevokeReason,
   userDeviceServerMessage,
 } from "../../computers/host/user-device-protocol.js";
 import type { HostScreen } from "../../computers/screens/host-screen.js";
+import type { LocalMcpHostOptions } from "../../mcp/device/local-mcp-host.js";
+import { createLocalMcpHost } from "../../mcp/device/local-mcp-host.js";
+import type { LocalMcpRequest } from "../../mcp/device/local-mcp-protocol.js";
+
+export type {
+  LocalMcpHostOptions,
+  LocalMcpServerConfig,
+} from "../../mcp/device/local-mcp-host.js";
+export { localMcpConfig, localMcpFingerprint } from "../../mcp/device/local-mcp-host.js";
 
 /** One frame or request plus its small envelope, in either direction. */
 export const USER_DEVICE_MAX_MESSAGE_BYTES = HOST_COMPUTER_MAX_BYTES + 4096;
@@ -35,6 +46,8 @@ export interface UserDeviceClientOptions {
   onRevoked: (reason?: UserDeviceRevokeReason) => void;
   /** Whether this computer lets the server's bots run anything. Asked before every request. */
   authorize: () => Promise<boolean>;
+  /** MCP servers this computer runs for the server's bots. Each is approved on its own, not by `authorize`. */
+  localMcp?: LocalMcpHostOptions;
   retryMs?: { min: number; max: number };
 }
 
@@ -102,6 +115,8 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
       { call: HostComputerCall; cancelled: boolean; settled: boolean }
     >();
     const authorizing = new Set<string>();
+    const mcpCalls = new Map<string, AbortController>();
+    const mcp = options.localMcp && createLocalMcpHost(options.localMcp);
     let alive = true;
     let openedAt = 0;
     let ping: NodeJS.Timeout | undefined;
@@ -143,6 +158,10 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
       // A lost response is never retried, so in-flight work stops with the connection.
       for (const { call } of calls.values()) call.abort();
       calls.clear();
+      // Local MCP processes run only while connected; a lost call fails on the server.
+      for (const controller of mcpCalls.values()) controller.abort();
+      mcpCalls.clear();
+      mcp?.close();
       if (socket === ws) {
         socket = undefined;
         refuseWaiting = undefined;
@@ -166,6 +185,7 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
         return;
       }
       if (message.type === "cancel") {
+        mcpCalls.get(message.id)?.abort();
         authorizing.delete(message.id);
         const entry = calls.get(message.id);
         if (entry) {
@@ -174,8 +194,9 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
         }
         return;
       }
-      if (calls.has(message.id) || authorizing.has(message.id)) return;
-      void handle(message.id, message.request);
+      if (calls.has(message.id) || authorizing.has(message.id) || mcpCalls.has(message.id)) return;
+      if (isLocalMcpRequest(message.request)) void handleMcp(message.id, message.request);
+      else void handle(message.id, message.request);
     });
 
     function send(id: string, frame: HostComputerFrame<unknown>) {
@@ -194,6 +215,33 @@ export function startUserDeviceClient(options: UserDeviceClientOptions) {
         }
         ws.send(body, (error) => (error ? reject(error) : resolve()));
       });
+    }
+
+    async function handleMcp(id: string, request: LocalMcpRequest) {
+      if (!mcp) {
+        await bestEffort(
+          "refuse a local MCP request",
+          send(id, { error: "This computer runs no MCP servers" }),
+        );
+        return;
+      }
+      const controller = new AbortController();
+      mcpCalls.set(id, controller);
+      try {
+        await mcp.handle(
+          request,
+          (frame) => (controller.signal.aborted ? undefined : send(id, frame)),
+          controller.signal,
+        );
+      } catch {
+        if (!controller.signal.aborted)
+          await bestEffort(
+            "report a local MCP failure",
+            send(id, { error: "Local MCP server failed" }),
+          );
+      } finally {
+        mcpCalls.delete(id);
+      }
     }
 
     async function handle(id: string, request: unknown) {

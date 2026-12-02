@@ -269,4 +269,7 @@ export const PL_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "Pozwolić {name} wyświetlać powiadomienia?",
   "{name} was removed.": "{name} zostało usunięte.",
   "Move to Trash": "Przenieś do kosza",
+  "Let bots use the MCP server “{name}”?": "Pozwolić botom używać serwera MCP „{name}”?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "Boty na {host} mogą uruchomić to na Twoim komputerze z uprawnieniami Twojego konta:",
 };

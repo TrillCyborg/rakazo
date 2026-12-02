@@ -248,4 +248,7 @@ export const HI_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "{name} को सूचनाएँ दिखाने दें?",
   "{name} was removed.": "{name} हटा दिया गया।",
   "Move to Trash": "ट्रैश में ले जाएँ",
+  "Let bots use the MCP server “{name}”?": "बॉट को MCP सर्वर “{name}” इस्तेमाल करने दें?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "{host} पर बॉट इसे आपके खाते की अनुमतियों के साथ आपके कंप्यूटर पर शुरू कर सकते हैं:",
 };

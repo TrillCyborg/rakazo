@@ -404,7 +404,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   });
   const connectors = createConnectorRuntime(
     runtimeEnv,
-    { prisma, secrets, events, jobs },
+    { prisma, secrets, events, jobs, devices: () => userDevices },
     {
       network: remoteConnectors,
       composio: composioOverride,
@@ -856,6 +856,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         const found = await readSession(request);
         return found ? { userId: found.user.id, sessionId: found.session.id } : null;
       },
+      actor: (request) => sessionActor(request),
       trustedOrigin: (origin) => isTrustedOrigin(origin, env),
     });
   }

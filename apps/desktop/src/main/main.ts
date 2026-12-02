@@ -31,7 +31,7 @@ import { chooseLinuxKeyring, deviceTokenCipher } from "./auth/device-token-ciphe
 import { associatedPasskeyRpIds } from "./auth/passkeys.js";
 import { installSessionPermissions } from "./auth/session-permissions.js";
 import { appWindowTargets, desktop, permissionTarget } from "./desktop-state.js";
-import { createUserDeviceAccess, deviceName } from "./devices/user-device.js";
+import { createUserDeviceAccess, deviceName, thisDevice } from "./devices/user-device.js";
 import { createLocaleHandler, errorDetail, startDesktopLocale, t, withDetail } from "./i18n.js";
 import type { IpcCaller } from "./ipc/ipc.js";
 import { handleIpc, sentFrom } from "./ipc/ipc.js";
@@ -77,6 +77,7 @@ import { focusDesktopComposer, registerDesktopTrayQuickAsk } from "./system/tray
 import {
   confirmRemoteComputerAccess,
   createComputerAccessHandler,
+  createDesktopLocalMcp,
   isManagedComputerRequest,
 } from "./this-computer/computer-access.js";
 import {
@@ -671,12 +672,9 @@ app.whenReady().then(async () => {
     userDataDir,
     cipher: deviceTokenCipher(),
     serverHeaders: (url) => serverHeadersFor(url, desktop.currentSetup),
-    device: async () => ({
-      name: await deviceName(),
-      platform:
-        process.platform === "win32" || process.platform === "linux" ? process.platform : "darwin",
-    }),
+    device: thisDevice,
     confirm: (host) => confirmRemoteComputerAccess(host),
+    localMcp: createDesktopLocalMcp(userDataDir),
     prepareAccess: prepareComputerAccess,
     // The app window's session carries the sign-in for that server; the token never reaches it.
     fetch: (url, init) =>

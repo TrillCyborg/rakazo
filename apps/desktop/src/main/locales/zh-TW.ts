@@ -239,4 +239,7 @@ export const ZH_TW_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "允許「{name}」顯示通知嗎？",
   "{name} was removed.": "「{name}」已被移除。",
   "Move to Trash": "丟到垃圾桶",
+  "Let bots use the MCP server “{name}”?": "允許機器人使用 MCP 伺服器「{name}」嗎？",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "{host} 上的機器人可以用你帳戶的權限在你的電腦上啟動以下內容：",
 };

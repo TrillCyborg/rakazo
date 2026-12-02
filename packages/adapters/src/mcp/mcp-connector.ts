@@ -32,6 +32,8 @@ import { personalOrOrganizationItemIn, serverSecretIn } from "@rakazo/db";
 import { getLogger } from "@rakazo/logging";
 import { sanitizedError } from "@rakazo/logging/monitoring";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
+import type { UserDeviceGateway } from "../computers/host/user-device-protocol.js";
+import { UserDeviceOfflineError } from "../devices/transport/desktop-forwarding.js";
 import {
   combineSignals,
   redactConnectorPayload,
@@ -52,6 +54,8 @@ import {
   resolveCatalogCall,
   UnknownCatalogToolError,
 } from "../tools/lazy-tool-catalog.js";
+import { LOCAL_MCP_TRANSPORT } from "./device/local-mcp-protocol.js";
+import { LocalMcpTransport } from "./device/local-mcp-transport.js";
 import { mcpToolAppResourceUri, readMcpApp } from "./mcp-app.js";
 import { closeMcpResource } from "./mcp-close.js";
 import {
@@ -276,7 +280,36 @@ export type McpConnectorOptions = {
   credentialTempRoot?: string;
   /** How long a run waits for one server's tool list; 0 waits for the transport's own timeouts. */
   discoveryTimeoutMs?: number;
+  /** Reaches MCP servers that run on users' own computers; read when a server connects. */
+  devices?: () => UserDeviceGateway | undefined;
 };
+
+const LOCAL_MCP_OFFLINE =
+  "the computer that runs it is offline. Ask the user to open the Rakazo desktop app on that computer";
+
+/** Connects to a server on the user's computer, saying plainly when that computer is offline. */
+async function connectLocalMcp(
+  session: McpSession,
+  transport: LocalMcpTransport,
+  options: { signal?: AbortSignal; timeoutMs?: number },
+) {
+  try {
+    await session.connectTransport(transport, options);
+  } catch (error) {
+    if (error instanceof UserDeviceOfflineError)
+      throw new McpConnectFailure(LOCAL_MCP_OFFLINE, "unreachable");
+    throw error;
+  }
+}
+
+/** A server on the user's own computer counts only in a run its owner started themself. */
+function usableServers(context: AdapterContext) {
+  return {
+    enabled: true,
+    ...personalOrOrganizationItemIn(context),
+    ...(context.ownComputer ? {} : { NOT: { transport: LOCAL_MCP_TRANSPORT } }),
+  };
+}
 
 function positiveInteger(value: string | undefined, allowZero = false): number | undefined {
   if (!value?.trim()) return undefined;
@@ -500,7 +533,7 @@ export class McpConnector implements ConnectorProvider {
     refresh: (serverId: string, slug: string) => boolean = () => false,
   ): Promise<ConnectorTool[]> {
     if (!context.botId) return [];
-    const usable = { enabled: true, ...personalOrOrganizationItemIn(context) };
+    const usable = usableServers(context);
     const [assigned, shared] = await Promise.all([
       this.prisma.botMcpServer.findMany({
         where: {
@@ -637,7 +670,13 @@ export class McpConnector implements ConnectorProvider {
           this.unavailable.set(key, reason);
           // A cancelled run says nothing about the server, and an install that outlived the
           // deadline is still on its way.
-          if (!context.signal.aborted && !this.installing.has(key)) {
+          // Checking a computer is only a database read, so it is tried again on every run:
+          // its tools come back as soon as the desktop app reconnects.
+          if (
+            !context.signal.aborted &&
+            !this.installing.has(key) &&
+            server.transport !== LOCAL_MCP_TRANSPORT
+          ) {
             void this.recordHealth(
               assignment.server.id,
               { status: "error", message: reason },
@@ -746,7 +785,7 @@ export class McpConnector implements ConnectorProvider {
       yield { type: "error", message: "MCP tools require a bot context" };
       return;
     }
-    const usable = { enabled: true, ...personalOrOrganizationItemIn(context) };
+    const usable = usableServers(context);
     const assignment =
       (await this.prisma.botMcpServer.findFirst({
         where: {
@@ -1114,6 +1153,15 @@ export class McpConnector implements ConnectorProvider {
     options?: { recordHealth?: boolean },
   ): Promise<McpSession> {
     const sessionKey = this.sessionKey(server, context);
+    // The relay to a computer closes when that computer goes offline, so a closed one is replaced.
+    const closed = this.sessions.get(sessionKey);
+    if (
+      server.transport === LOCAL_MCP_TRANSPORT &&
+      closed &&
+      !closed.session.open &&
+      !this.inFlight.get(closed.session)
+    )
+      await this.evict(sessionKey);
     const existing = this.sessions.get(sessionKey);
     if (existing && existing.revision === server.revision) {
       existing.lastUsedAt = Date.now();
@@ -1285,7 +1333,28 @@ export class McpConnector implements ConnectorProvider {
         onRef(ref, recordId, digest);
       };
       let accessTokenExpiresAtMs: number | undefined;
-      if (server.transport === "stdio") {
+      if (server.transport === LOCAL_MCP_TRANSPORT) {
+        // Only its owner's own runs, on the computer that registered it.
+        const devices = this.options.devices?.();
+        if (!devices || !server.deviceId || !server.command || !context.botId)
+          throw new McpConnectFailure(
+            "This MCP server runs on a computer that is not connected",
+            "unreachable",
+          );
+        if (server.userId !== context.userId || !context.ownComputer)
+          throw new McpConnectFailure("This MCP server is not available in this chat", "reconnect");
+        await connectLocalMcp(
+          session,
+          new LocalMcpTransport(devices, {
+            userId: server.userId,
+            deviceId: server.deviceId,
+            server: server.command,
+            botId: context.botId,
+            runId: context.runId,
+          }),
+          { signal: context.signal, timeoutMs: this.options.startupTimeoutMs },
+        );
+      } else if (server.transport === "stdio") {
         const command = String(server.command ?? "");
         // The allowlist names the configured launcher (`npx`), checked before any install.
         // Only a deployment change or an edit to the server fixes a refusal, so wait for one.

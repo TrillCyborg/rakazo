@@ -1,14 +1,22 @@
 import { createHmac } from "node:crypto";
 import type { UserDeviceHub, UserDeviceRevokeReason, UserDevices } from "@rakazo/adapters";
-import { createUserDeviceToken, hashUserDeviceToken, USER_DEVICE_LIMIT } from "@rakazo/adapters";
+import {
+  createUserDeviceToken,
+  hashUserDeviceToken,
+  LOCAL_MCP_TRANSPORT,
+  localMcpRegistration,
+  USER_DEVICE_LIMIT,
+} from "@rakazo/adapters";
 import type { UserDeviceList, UserDevicePairResponse } from "@rakazo/contracts";
 import {
   USER_DEVICE_CONNECT_PATH,
+  USER_DEVICE_MCP_PATH,
   USER_DEVICE_PAIR_PATH,
   USER_DEVICE_PATH,
   USER_DEVICE_SESSION_PATH,
   userDevicePairRequest,
 } from "@rakazo/contracts";
+import { deriveMcpSlug } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { lockOwner, recordSecurityEvent, runAsSystem } from "@rakazo/db";
 import type { Hono } from "hono";
@@ -22,6 +30,8 @@ export interface UserDeviceRouteDeps {
   forwardSecret: string;
   pairingSecret: string;
   session: (request: Request) => Promise<{ userId: string; sessionId: string } | null>;
+  /** The signed-in member and the Space their request names, or their default one. */
+  actor: (request: Request) => Promise<{ userId: string; spaceId: string } | null>;
   trustedOrigin: (origin: string) => boolean;
 }
 
@@ -220,6 +230,59 @@ export function mountUserDeviceRoutes(app: Hono, deps: UserDeviceRouteDeps) {
       userId: device.userId,
       metadata: { deviceId: device.id },
     });
+    return c.body(null, 204);
+  });
+
+  // The desktop names the MCP servers it runs; their commands and environment never leave it.
+  // Both the device token and the sign-in must agree, so another account cannot claim them.
+  app.put(USER_DEVICE_MCP_PATH, async (c) => {
+    const origin = c.req.header("origin");
+    if (origin && !deps.trustedOrigin(origin)) return c.json({ error: "Forbidden" }, 403);
+    if (!c.req.header("content-type")?.startsWith("application/json"))
+      return c.json({ error: "Expected JSON" }, 415);
+    const device = await deps.hub.authenticate(c.req.header("authorization"));
+    const actor = await deps.actor(c.req.raw);
+    if (!device || !actor) return c.json({ error: "Unauthorized" }, 401);
+    if (device.userId !== actor.userId) return c.json({ error: "Forbidden" }, 403);
+    const body = await readBoundedBody(c.req.raw, 8192);
+    if (body === null) return c.json({ error: "Request too large" }, 413);
+    const input = localMcpRegistration.safeParse(parseJson(body));
+    if (!input.success) return c.json({ error: "Invalid servers" }, 400);
+    const names = [...new Set(input.data.servers.map((server) => server.name))];
+    await runAsSystem("register a computer's MCP servers", () =>
+      prisma.$transaction(async (tx) => {
+        await lockOwner(tx, device.userId, "user-devices");
+        // A server removed on the computer goes here too, so nothing can start it again.
+        await tx.mcpServer.deleteMany({
+          where: { deviceId: device.id, userId: device.userId, command: { notIn: names } },
+        });
+        const kept = await tx.mcpServer.findMany({
+          where: { deviceId: device.id, userId: device.userId },
+          select: { command: true },
+        });
+        const known = new Set(kept.map((row) => row.command));
+        for (const name of names.filter((name) => !known.has(name))) {
+          const slug = `local-${deriveMcpSlug(name)}`.slice(0, 64);
+          const taken = await tx.mcpServer.findFirst({
+            where: { spaceId: actor.spaceId, userId: device.userId, slug },
+            select: { id: true },
+          });
+          if (taken) continue;
+          await tx.mcpServer.create({
+            data: {
+              spaceId: actor.spaceId,
+              userId: device.userId,
+              slug,
+              name,
+              transport: LOCAL_MCP_TRANSPORT,
+              command: name,
+              deviceId: device.id,
+              allBots: true,
+            },
+          });
+        }
+      }),
+    );
     return c.body(null, 204);
   });
 

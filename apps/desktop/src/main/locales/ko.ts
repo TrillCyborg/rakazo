@@ -252,4 +252,7 @@ export const KO_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "{name}이(가) 알림을 표시하도록 허용하시겠습니까?",
   "{name} was removed.": "{name}이(가) 제거되었습니다.",
   "Move to Trash": "휴지통으로 이동",
+  "Let bots use the MCP server “{name}”?": "봇이 MCP 서버 “{name}”을(를) 사용하도록 허용할까요?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "{host}의 봇이 계정 권한으로 이 컴퓨터에서 다음을 시작할 수 있습니다:",
 };

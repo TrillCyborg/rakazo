@@ -1,9 +1,9 @@
 import type { PrismaClient } from "@rakazo/db";
 import { sandboxKindCapabilities } from "../sandbox/sandbox-kind-capabilities.js";
-import type { HostComputerEnvironment, HostComputerRequest } from "./host-computer-protocol.js";
+import type { HostComputerEnvironment } from "./host-computer-protocol.js";
 import { HostComputerSandbox } from "./host-computer-sandbox.js";
 import { UserDeviceOfflineError } from "./user-device-gateway.js";
-import type { UserDevice, UserDeviceGateway } from "./user-device-protocol.js";
+import type { UserDevice, UserDeviceGateway, UserDeviceRequest } from "./user-device-protocol.js";
 
 export const HOST_COMPUTER_DEVICE_ID = "this-computer";
 
@@ -91,7 +91,7 @@ export function withHostComputerScreen(
     },
     async *request<T>(
       userId: string,
-      request: HostComputerRequest,
+      request: UserDeviceRequest,
       signal: AbortSignal,
       deviceId?: string,
     ): AsyncIterable<T> {
