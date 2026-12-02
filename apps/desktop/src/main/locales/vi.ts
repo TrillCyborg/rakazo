@@ -4,6 +4,8 @@ export const VI_MESSAGES: Record<string, string> = {
   "Computer Access…": "Quyền truy cập máy tính…",
   "Revoke Local Computer Access": "Thu hồi quyền truy cập máy tính cục bộ",
   "Change Rakazo Server…": "Đổi máy chủ Rakazo…",
+  "Switch Server": "Chuyển máy chủ",
+  "Add Server…": "Thêm máy chủ…",
   "Hide {name}": "Ẩn {name}",
   "Hide Others": "Ẩn ứng dụng khác",
   "Show All": "Hiện tất cả",
@@ -247,4 +249,7 @@ export const VI_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "Cho phép {name} hiện thông báo?",
   "{name} was removed.": "Đã gỡ {name}.",
   "Move to Trash": "Chuyển vào Thùng rác",
+  "Let bots use the MCP server “{name}”?": "Cho phép bot dùng máy chủ MCP “{name}”?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "Bot trên {host} có thể khởi chạy lệnh này trên máy tính của bạn với quyền của tài khoản bạn:",
 };

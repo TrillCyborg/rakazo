@@ -4,6 +4,8 @@ export const KO_MESSAGES: Record<string, string> = {
   "Computer Access…": "컴퓨터 접근…",
   "Revoke Local Computer Access": "로컬 컴퓨터 접근 취소",
   "Change Rakazo Server…": "Rakazo 서버 변경…",
+  "Switch Server": "서버 전환",
+  "Add Server…": "서버 추가…",
   "Hide {name}": "{name} 가리기",
   "Hide Others": "기타 가리기",
   "Show All": "모두 보기",
@@ -250,4 +252,7 @@ export const KO_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "{name}이(가) 알림을 표시하도록 허용하시겠습니까?",
   "{name} was removed.": "{name}이(가) 제거되었습니다.",
   "Move to Trash": "휴지통으로 이동",
+  "Let bots use the MCP server “{name}”?": "봇이 MCP 서버 “{name}”을(를) 사용하도록 허용할까요?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "{host}의 봇이 계정 권한으로 이 컴퓨터에서 다음을 시작할 수 있습니다:",
 };

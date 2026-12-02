@@ -32,6 +32,7 @@ import { cliModelRuntime } from "../../cli-models/runtime.js";
 import { reconcileCloudAgents } from "../../cloud-agents/cloud-agent-service.js";
 import { createIdleComputerSweeper } from "../../computers/computer-idle.js";
 import { reconcileComputerUpdates } from "../../computers/computer-update.js";
+import type { UserDeviceGateway } from "../../computers/host/user-device-protocol.js";
 import { createConnectorStack } from "../../integrations/connector-registry.js";
 import type { RemoteConnectorDependencies } from "../../integrations/installed-connectors.js";
 import { InstalledConnectorProvider } from "../../integrations/installed-connectors.js";
@@ -174,6 +175,8 @@ export function createConnectorRuntime(
     secrets: SecretStore;
     events: ThreadEvents;
     jobs: SecretCleanupDeps["jobs"];
+    /** The user-device gateway, which may be built after the connectors. */
+    devices?: () => UserDeviceGateway | undefined;
   },
   overrides: ConnectorRuntimeOverrides = {},
 ) {
@@ -196,6 +199,7 @@ export function createConnectorRuntime(
       network,
       events: deps.events,
       allowPrivateEndpoint: env.mcpAllowPrivateEndpoint,
+      devices: deps.devices,
     },
     mcpOAuth,
   );

@@ -4,6 +4,8 @@ export const TR_MESSAGES: Record<string, string> = {
   "Computer Access…": "Bilgisayar Erişimi…",
   "Revoke Local Computer Access": "Yerel Bilgisayar Erişimini İptal Et",
   "Change Rakazo Server…": "Rakazo Sunucusunu Değiştir…",
+  "Switch Server": "Sunucu Değiştir",
+  "Add Server…": "Sunucu Ekle…",
   "Hide {name}": "{name} Uygulamasını Gizle",
   "Hide Others": "Diğerlerini Gizle",
   "Show All": "Tümünü Göster",
@@ -249,4 +251,8 @@ export const TR_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "{name} bildirim gösterebilsin mi?",
   "{name} was removed.": "{name} kaldırıldı.",
   "Move to Trash": "Çöp Sepetine Taşı",
+  "Let bots use the MCP server “{name}”?":
+    "Botların “{name}” MCP sunucusunu kullanmasına izin verilsin mi?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "{host} üzerindeki botlar bunu hesabınızın izinleriyle bilgisayarınızda başlatabilir:",
 };

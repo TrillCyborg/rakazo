@@ -143,7 +143,17 @@ async function main() {
   const jobs: JobPublisher & JobQueueOrder =
     inMemoryJobs ?? new RunJobPublisher(prisma, new GraphileJobPublisher(pool, prisma), runs);
   foundation.useJobs(jobs);
-  const connectors = createConnectorRuntime(env, { prisma, secrets, events, jobs });
+  // Device sockets live in an API process; the worker forwards to whichever one holds it.
+  const userDevices = parseEnvFlag("USER_DEVICES_ENABLED", process.env.USER_DEVICES_ENABLED, true)
+    ? new UserDevices({ prisma, forwardSecret: userDeviceForwardSecret(env.encryptionKey) })
+    : undefined;
+  const connectors = createConnectorRuntime(env, {
+    prisma,
+    secrets,
+    events,
+    jobs,
+    devices: () => userDevices,
+  });
   const sandbox = await createRunSandbox(sandboxProvider, {
     ...sandboxOptions,
     supervisorUrl: process.env.SANDBOX_SUPERVISOR_URL ?? "http://127.0.0.1:7091",
@@ -244,21 +254,12 @@ async function main() {
       ? (id: string) => messagingInstallations.isActive(id)
       : undefined,
     cloudAgent,
-    // Device sockets live in an API process; the worker forwards to whichever one holds it.
-    userDevices: withHostComputerScreen(
-      parseEnvFlag("USER_DEVICES_ENABLED", process.env.USER_DEVICES_ENABLED, true)
-        ? new UserDevices({
-            prisma,
-            forwardSecret: userDeviceForwardSecret(env.encryptionKey),
-          })
-        : undefined,
-      {
-        prisma,
-        sandboxKind: sandboxProvider,
-        url: sandboxOptions.hostComputerUrl,
-        token: sandboxOptions.hostComputerToken,
-      },
-    ),
+    userDevices: withHostComputerScreen(userDevices, {
+      prisma,
+      sandboxKind: sandboxProvider,
+      url: sandboxOptions.hostComputerUrl,
+      token: sandboxOptions.hostComputerToken,
+    }),
     paymentWallet,
     realtime,
     stoppingSignal: shutdown.signal,

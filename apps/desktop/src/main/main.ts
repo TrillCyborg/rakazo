@@ -31,7 +31,7 @@ import { chooseLinuxKeyring, deviceTokenCipher } from "./auth/device-token-ciphe
 import { associatedPasskeyRpIds } from "./auth/passkeys.js";
 import { installSessionPermissions } from "./auth/session-permissions.js";
 import { appWindowTargets, desktop, permissionTarget } from "./desktop-state.js";
-import { createUserDeviceAccess, deviceName } from "./devices/user-device.js";
+import { createUserDeviceAccess, deviceName, thisDevice } from "./devices/user-device.js";
 import { createLocaleHandler, errorDetail, startDesktopLocale, t, withDetail } from "./i18n.js";
 import type { IpcCaller } from "./ipc/ipc.js";
 import { handleIpc, sentFrom } from "./ipc/ipc.js";
@@ -50,7 +50,7 @@ import {
 } from "./setup/setup-config.js";
 import {
   clearSetup,
-  readSetup,
+  readSavedSetup,
   readUiLocale,
   savedStartupTarget,
   writeSetup,
@@ -77,6 +77,7 @@ import { focusDesktopComposer, registerDesktopTrayQuickAsk } from "./system/tray
 import {
   confirmRemoteComputerAccess,
   createComputerAccessHandler,
+  createDesktopLocalMcp,
   isManagedComputerRequest,
 } from "./this-computer/computer-access.js";
 import {
@@ -509,7 +510,7 @@ function abandonPendingAppSwitch(
 /** Best-effort restore of setup.json after a failed save that already wrote disk. */
 async function rollbackSetupFile(userDataDir: string, previousSetup: DesktopSetup | null) {
   try {
-    if (previousSetup !== null) await writeSetup(userDataDir, previousSetup);
+    if (previousSetup !== null) await writeSetup(userDataDir, previousSetup, desktop.savedServers);
     else await clearSetup(userDataDir);
   } catch {
     // Disk rollback is best-effort; callers already restored in-memory state when possible.
@@ -671,12 +672,9 @@ app.whenReady().then(async () => {
     userDataDir,
     cipher: deviceTokenCipher(),
     serverHeaders: (url) => serverHeadersFor(url, desktop.currentSetup),
-    device: async () => ({
-      name: await deviceName(),
-      platform:
-        process.platform === "win32" || process.platform === "linux" ? process.platform : "darwin",
-    }),
+    device: thisDevice,
     confirm: (host) => confirmRemoteComputerAccess(host),
+    localMcp: createDesktopLocalMcp(userDataDir),
     prepareAccess: prepareComputerAccess,
     // The app window's session carries the sign-in for that server; the token never reaches it.
     fetch: (url, init) =>
@@ -693,7 +691,8 @@ app.whenReady().then(async () => {
         ...events,
       }),
   });
-  desktop.currentSetup = await readSetup(userDataDir);
+  ({ setup: desktop.currentSetup, servers: desktop.savedServers } =
+    await readSavedSetup(userDataDir));
   const userStackDir = stackDir(userDataDir);
   const resourceDir = stackResourceDir({
     packaged: app.isPackaged,

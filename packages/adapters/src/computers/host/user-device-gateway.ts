@@ -23,14 +23,19 @@ import {
   MAX_MESSAGE_BYTES,
   UserDeviceOfflineError,
 } from "../../devices/transport/desktop-forwarding.js";
-import type { HostComputerFrame, HostComputerRequest } from "./host-computer-protocol.js";
-import { HOST_COMPUTER_MAX_BYTES, hostComputerDeadlineMs } from "./host-computer-protocol.js";
+import type { HostComputerFrame } from "./host-computer-protocol.js";
+import { HOST_COMPUTER_MAX_BYTES } from "./host-computer-protocol.js";
 import type {
   UserDevice,
   UserDeviceGateway,
+  UserDeviceRequest,
   UserDeviceRevokeReason,
 } from "./user-device-protocol.js";
-import { USER_DEVICE_REVOKED_HEADER, userDeviceClientMessage } from "./user-device-protocol.js";
+import {
+  USER_DEVICE_REVOKED_HEADER,
+  userDeviceClientMessage,
+  userDeviceDeadlineMs,
+} from "./user-device-protocol.js";
 
 export type { UserDeviceRoute } from "../../devices/transport/desktop-forwarding.js";
 export {
@@ -237,7 +242,7 @@ export class UserDeviceHub {
   /** Raw HostComputerFrame values from the device for one request. */
   async *frames(
     route: UserDeviceRoute,
-    request: HostComputerRequest,
+    request: UserDeviceRequest,
     signal: AbortSignal,
   ): AsyncIterable<unknown> {
     const entry = this.live.get(route.deviceId);
@@ -271,7 +276,7 @@ export class UserDeviceHub {
   }
 
   /** NDJSON stream of frames for a forwarded request; a failure becomes an error frame. */
-  stream(route: UserDeviceRoute, request: HostComputerRequest, signal: AbortSignal): Response {
+  stream(route: UserDeviceRoute, request: UserDeviceRequest, signal: AbortSignal): Response {
     if (!this.holds(route)) return new Response(null, { status: 409 });
     return forwardedDesktopStream(signal, (linked) => this.frames(route, request, linked));
   }
@@ -445,7 +450,7 @@ export class UserDevices implements UserDeviceGateway {
 
   async *request<T>(
     userId: string,
-    request: HostComputerRequest,
+    request: UserDeviceRequest,
     signal: AbortSignal,
     deviceId?: string,
   ): AsyncIterable<T> {
@@ -454,10 +459,7 @@ export class UserDevices implements UserDeviceGateway {
       throw new Error("Request to your computer is too large");
     const route = await this.route(userId, deviceId);
     if (!route) throw new UserDeviceOfflineError();
-    const deadline = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(hostComputerDeadlineMs(request)),
-    ]);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(userDeviceDeadlineMs(request))]);
     const target = { deviceId: route.deviceId, userId, connectionId: route.connectionId };
     const frames = this.deps.hub?.holds(target)
       ? this.deps.hub.frames(target, request, deadline)

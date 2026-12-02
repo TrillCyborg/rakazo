@@ -10,6 +10,7 @@ import type {
   UserDevicePairResponse,
 } from "@rakazo/contracts";
 import {
+  USER_DEVICE_MCP_PATH,
   USER_DEVICE_PAIR_PATH,
   USER_DEVICE_PATH,
   USER_DEVICE_SESSION_PATH,
@@ -18,6 +19,7 @@ import { secureHttpOrigin } from "@rakazo/contracts/network-host";
 import { isRetryableError, parseRetryAfter } from "@rakazo/core";
 import { bestEffort } from "@rakazo/logging";
 import { readPrivateFile, writePrivateFile } from "../setup/setup-store.js";
+import type { LocalMcpAccess } from "./local-mcp.js";
 
 export interface DeviceTokenCipher {
   available(): Promise<boolean>;
@@ -141,6 +143,15 @@ export async function deviceName(platform = process.platform): Promise<string> {
  * nothing: every request waits for this computer's consent for that server, which only the
  * native prompt gives. The token and the consent stay in the main process and app-private storage.
  */
+/** How this computer introduces itself when it pairs. */
+export async function thisDevice(): Promise<UserDevicePairRequest> {
+  return {
+    name: await deviceName(),
+    platform:
+      process.platform === "win32" || process.platform === "linux" ? process.platform : "darwin",
+  };
+}
+
 export function createUserDeviceAccess(deps: {
   userDataDir: string;
   cipher: DeviceTokenCipher;
@@ -154,8 +165,10 @@ export function createUserDeviceAccess(deps: {
   connect: (
     origin: string,
     token: string,
-    events: Pick<UserDeviceClientOptions, "onRevoked" | "authorize" | "serverHeaders">,
+    events: Pick<UserDeviceClientOptions, "onRevoked" | "authorize" | "serverHeaders" | "localMcp">,
   ) => { close(): void; cancelAll(): void };
+  /** MCP servers this computer runs for its paired account's bots. */
+  localMcp?: LocalMcpAccess;
 }) {
   let current: string | null = null;
   let generation = 0;
@@ -183,6 +196,7 @@ export function createUserDeviceAccess(deps: {
 
   function start(origin: string, token: string) {
     disconnect();
+    const userId = paired.get(origin)?.userId;
     const active = {
       origin,
       close: () => connection.close(),
@@ -210,8 +224,31 @@ export function createUserDeviceAccess(deps: {
         if (current === origin) void pair();
       },
       authorize: () => authorize(origin),
+      localMcp: userId ? deps.localMcp?.host(origin, userId) : undefined,
     });
     client = active;
+    if (userId && deps.localMcp)
+      void bestEffort("register local MCP servers", registerLocalMcp(origin, token, userId));
+  }
+
+  /** Asks about new or changed servers, then tells the server which ones may run, by name. */
+  async function registerLocalMcp(origin: string, token: string, userId: string) {
+    const names = await deps.localMcp!.approve(origin, userId);
+    if (current !== origin || paired.get(origin)?.userId !== userId) return;
+    const response = await deps.fetch(new URL(USER_DEVICE_MCP_PATH, origin).href, {
+      method: "PUT",
+      credentials: "include",
+      headers: {
+        ...deps.serverHeaders(origin),
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ servers: names.map((name) => ({ name })) }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    });
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`Local MCP registration failed (${response.status})`);
   }
 
   function isAllowed(origin: string) {

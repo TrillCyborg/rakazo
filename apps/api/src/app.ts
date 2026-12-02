@@ -133,6 +133,7 @@ import type { AppEnv } from "./env.js";
 import { loadEnv, withEnvOverrides } from "./env.js";
 import { mountAppAssociation } from "./http/app-association.js";
 import type { AppLifecycle } from "./http/app-lifecycle.js";
+import { clientSurfaceLogging } from "./http/client-build.js";
 import {
   clientIpMiddleware,
   createClientIpResolver,
@@ -406,7 +407,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   });
   const connectors = createConnectorRuntime(
     runtimeEnv,
-    { prisma, secrets, events, jobs },
+    { prisma, secrets, events, jobs, devices: () => userDevices },
     {
       network: remoteConnectors,
       composio: composioOverride,
@@ -748,6 +749,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const inFlight = trackInFlightRequests();
   app.use("*", inFlight.middleware);
   app.use("*", requestLogging(logger));
+  app.use("*", clientSurfaceLogging());
   app.use("*", clientIpMiddleware(clientIp, env.clientIpHeader));
   app.use(
     "*",
@@ -857,6 +859,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
         const found = await readSession(request);
         return found ? { userId: found.user.id, sessionId: found.session.id } : null;
       },
+      actor: (request) => sessionActor(request),
       trustedOrigin: (origin) => isTrustedOrigin(origin, env),
     });
   }

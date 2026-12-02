@@ -8,10 +8,12 @@ import { groupSources } from "./groups/groups.ts";
 import { archivedSources } from "./inbox/archived.ts";
 import { inboxSources } from "./inbox/inbox.ts";
 import { archivedOverlay, inboxOverlay, organizeSources } from "./inbox/organize.ts";
+import { searchSources } from "./inbox/search.ts";
 import { panelSources } from "./panel/panel.ts";
 import { routineInboundSources } from "./routines/routine-inbound.ts";
 import { routineRunSources } from "./routines/routine-runs.ts";
 import { routineSources } from "./routines/routines.ts";
+import { approvalSources } from "./settings/approvals.ts";
 import { settingsSources } from "./settings/settings.ts";
 import { draftSources } from "./thread/drafts.ts";
 import { mentionSources } from "./thread/mentions.ts";
@@ -45,6 +47,7 @@ const sources: Sources = {
   ...inboxSources,
   ...organizeSources,
   ...archivedSources,
+  ...searchSources,
   ...newBotSources,
   ...groupSources,
   ...threadSources,
@@ -56,6 +59,7 @@ const sources: Sources = {
   ...routineRunSources,
   ...appsSources,
   ...settingsSources,
+  ...approvalSources,
   ...botSettingsSources,
   ...botModelSources,
 };

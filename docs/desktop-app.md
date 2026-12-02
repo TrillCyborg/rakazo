@@ -51,6 +51,30 @@ Either way, the app asks **Allow bots to use this computer?** before access is g
 > With **Use this Mac**, bots can run commands without asking. Don't choose it for a server other
 > people use.
 
+## MCP servers on this computer
+
+When the app is signed in to a server, your bots can use MCP servers that run on this computer, the
+way Claude Desktop runs them. List them in `local-mcp.json` in the app's data folder, in the same
+shape:
+
+```json
+{
+  "mcpServers": {
+    "files": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/Documents"],
+      "env": { "EXAMPLE_TOKEN": "..." }
+    }
+  }
+}
+```
+
+Each time the app connects, it asks before a new or changed server may run and shows its command,
+arguments, folder and the names of its variables. Variable values never leave this computer. A
+server starts only when one of your own bots needs it in a chat you started, and stops when the app
+disconnects. While the app is closed, that server's tools are unavailable. Removing a server from
+the file removes it from the server on the next connection.
+
 ## Updates
 
 The app checks for updates and downloads them in the background. When one is ready, an

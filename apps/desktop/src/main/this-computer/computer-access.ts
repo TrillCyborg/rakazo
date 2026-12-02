@@ -1,6 +1,7 @@
 import { bestEffort } from "@rakazo/logging";
 import { app, dialog } from "electron";
 import { appWindowTargets, desktop } from "../desktop-state.js";
+import { createLocalMcpAccess } from "../devices/local-mcp.js";
 import { t } from "../i18n.js";
 import type { IpcCaller, IpcHandler } from "../ipc/ipc.js";
 import { sentFrom } from "../ipc/ipc.js";
@@ -35,6 +36,33 @@ export function confirmRemoteComputerAccess(host: string) {
       { host },
     ),
   );
+}
+
+/** Runs a local MCP server for bots only once the person allows its exact launch. */
+export function createDesktopLocalMcp(userDataDir: string) {
+  return createLocalMcpAccess({
+    userDataDir,
+    async confirm(host, name, launch) {
+      const options: Electron.MessageBoxOptions = {
+        type: "warning",
+        title: t("Allow local computer access?"),
+        message: t("Let bots use the MCP server “{name}”?", { name }),
+        detail: `${t("Bots on {host} can start this on your computer with your account’s permissions:", { host })}\n\n${launch}`,
+        buttons: [t("Cancel"), t("Allow")],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      };
+      const win =
+        desktop.mainWindow !== null && !desktop.mainWindow.isDestroyed()
+          ? desktop.mainWindow
+          : null;
+      const result = await (win
+        ? dialog.showMessageBox(win, options)
+        : dialog.showMessageBox(options));
+      return result.response === 1;
+    },
+  });
 }
 
 /**

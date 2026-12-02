@@ -4,6 +4,8 @@ export const DE_MESSAGES: Record<string, string> = {
   "Computer Access…": "Computerzugriff …",
   "Revoke Local Computer Access": "Zugriff auf lokalen Computer widerrufen",
   "Change Rakazo Server…": "Rakazo-Server wechseln …",
+  "Switch Server": "Server wechseln",
+  "Add Server…": "Server hinzufügen …",
   "Hide {name}": "{name} ausblenden",
   "Hide Others": "Andere ausblenden",
   "Show All": "Alle einblenden",
@@ -258,4 +260,7 @@ export const DE_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "{name} erlauben, Mitteilungen anzuzeigen?",
   "{name} was removed.": "{name} wurde entfernt.",
   "Move to Trash": "In den Papierkorb legen",
+  "Let bots use the MCP server “{name}”?": "Bots die Nutzung des MCP-Servers „{name}“ erlauben?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "Bots auf {host} können dies mit den Berechtigungen deines Kontos auf deinem Computer starten:",
 };

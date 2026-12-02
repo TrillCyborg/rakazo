@@ -6,6 +6,8 @@ export const USER_DEVICE_PAIR_PATH = `${USER_DEVICE_PATH}/pair`;
 export const USER_DEVICE_CONNECT_PATH = `${USER_DEVICE_PATH}/connect`;
 /** POST with the device token and the sign-in cookie: ties a pairing that predates session tracking to that sign-in. */
 export const USER_DEVICE_SESSION_PATH = `${USER_DEVICE_PATH}/self/session`;
+/** PUT with the device token and the sign-in cookie: the MCP servers this computer runs, by name. */
+export const USER_DEVICE_MCP_PATH = `${USER_DEVICE_PATH}/self/mcp-servers`;
 
 export const userDevicePairRequest = z.object({
   name: z.string().min(1).max(128),

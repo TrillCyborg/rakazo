@@ -2,7 +2,7 @@ import type { SemanticMemoryProvider } from "@rakazo/adapter-kit";
 import { hasLab, resolveLabs } from "@rakazo/contracts";
 import { BACKGROUND_HELPER_TRIGGER, isMessagingChannelRun, messagingChannelId } from "@rakazo/core";
 import {
-  connectionIn,
+  connectionListIn,
   effectiveMemoryScope,
   expireRunToolQuestions,
   loadRunHistoryMessages,
@@ -55,6 +55,7 @@ import {
   loadRunOrigin,
   RunOriginUnauthorizedError,
 } from "../lifecycle/run-origin.js";
+import { userComputerOwner } from "../tools/run-tools-user-computer.js";
 import { runReplaysToolHistory } from "../turn/tool-step-calls.js";
 import { restoreTurnCheckpoint } from "../turn/turn-checkpoint.js";
 import type { HistoryReach } from "./run-instructions.prompt.js";
@@ -224,9 +225,8 @@ export async function loadRunRecords(
       })),
     deps.prisma.thread.findUniqueOrThrow({
       where: { id: run.threadId },
-      include: {
-        space: { select: { _count: { select: { memberships: true } } } },
-      },
+      // Two members are enough to tell a shared Space from a personal one.
+      include: { space: { select: { memberships: { select: { id: true }, take: 2 } } } },
     }),
     loadRunHistoryMessages(
       deps.prisma,
@@ -255,21 +255,23 @@ export async function loadRunRecords(
       ? loadBotMessageContext(deps.prisma, run.sourceMessageId)
       : Promise.resolve(undefined),
     deps.prisma.task.findUniqueOrThrow({ where: { id: run.taskId } }),
-    deps.prisma.connection.findMany({
-      where: connectionIn(run),
-      // This order feeds the system prompt and must survive updates to the same rows.
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: {
-        id: true,
-        organizationId: true,
-        connectorId: true,
-        provider: true,
-        providerRef: true,
-        displayName: true,
-        status: true,
-        updatedAt: true,
-      },
-    }),
+    connectionListIn(deps.prisma, run).then((where) =>
+      deps.prisma.connection.findMany({
+        where,
+        // This order feeds the system prompt and must survive updates to the same rows.
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: {
+          id: true,
+          organizationId: true,
+          connectorId: true,
+          provider: true,
+          providerRef: true,
+          displayName: true,
+          status: true,
+          updatedAt: true,
+        },
+      }),
+    ),
     pinnedComputerModels ? Promise.resolve(null) : resolveMemberMainModel(deps, run),
     deps.prisma.deploymentSettings.findUnique({
       where: { id: "default" },
@@ -385,7 +387,20 @@ export async function connectRun(
 ) {
   const { executorDeps } = services;
   const { deps, run, runId, fence, computerLease, lease } = hold;
-  const { bot, configuredMemory, storedConnections, thread } = parts.records;
+  const { bot, configuredMemory, storedConnections, thread, origin, messages } = parts.records;
+  // MCP servers on the owner's own computer: only chats the owner starts, never routines.
+  const ownComputer = Boolean(
+    userComputerOwner({
+      trigger: parts.records.conversationRun.trigger,
+      sourceRole: (
+        origin?.sourceMessage ?? messages.find((message) => message.id === run.sourceMessageId)
+      )?.role,
+      messagingChannelRun: parts.records.nonOwnerChatRun,
+      runUserId: run.userId,
+      botUserId: bot.userId,
+      ownerComputerRoutine: false,
+    }),
+  );
   const runAbortController = new AbortController();
   hold.abort.controller = runAbortController;
   if (!lease.valid) runAbortController.abort();
@@ -419,6 +434,7 @@ export async function connectRun(
     runId,
     screenLeaseId: screenLeaseIdForRun(computerLease, runId, fence),
     signal: runAbortController.signal,
+    ownComputer,
     ...connectedContext(connectedPlugins),
     connectedProviders: connectedComposio.map((row) => row.provider),
   };

@@ -4,6 +4,8 @@ export const TH_MESSAGES: Record<string, string> = {
   "Computer Access…": "การเข้าถึงคอมพิวเตอร์…",
   "Revoke Local Computer Access": "ยกเลิกการเข้าถึงคอมพิวเตอร์ในเครื่อง",
   "Change Rakazo Server…": "เปลี่ยนเซิร์ฟเวอร์ Rakazo…",
+  "Switch Server": "สลับเซิร์ฟเวอร์",
+  "Add Server…": "เพิ่มเซิร์ฟเวอร์…",
   "Hide {name}": "ซ่อน {name}",
   "Hide Others": "ซ่อนอื่น ๆ",
   "Show All": "แสดงทั้งหมด",
@@ -239,4 +241,7 @@ export const TH_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "อนุญาตให้ {name} แสดงการแจ้งเตือนหรือไม่",
   "{name} was removed.": "{name} ถูกลบแล้ว",
   "Move to Trash": "ย้ายไปที่ถังขยะ",
+  "Let bots use the MCP server “{name}”?": "อนุญาตให้บอทใช้เซิร์ฟเวอร์ MCP “{name}” ไหม",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "บอทบน {host} เริ่มสิ่งนี้บนคอมพิวเตอร์ของคุณได้ด้วยสิทธิ์ของบัญชีคุณ:",
 };

@@ -4,6 +4,8 @@ export const HE_MESSAGES: Record<string, string> = {
   "Computer Access…": "גישה למחשב…",
   "Revoke Local Computer Access": "ביטול הגישה למחשב המקומי",
   "Change Rakazo Server…": "החלפת שרת Rakazo…",
+  "Switch Server": "החלפת שרת",
+  "Add Server…": "הוספת שרת…",
   "Hide {name}": "הסתרת {name}",
   "Hide Others": "הסתרת אחרים",
   "Show All": "הצגת הכל",
@@ -247,4 +249,7 @@ export const HE_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "לאפשר ל-{name} להציג התראות?",
   "{name} was removed.": "{name} הוסר.",
   "Move to Trash": "העבר לפח",
+  "Let bots use the MCP server “{name}”?": "לאפשר לבוטים להשתמש בשרת ה-MCP ‏„{name}”?",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "בוטים ב-{host} יכולים להפעיל את זה במחשב שלך עם ההרשאות של החשבון שלך:",
 };

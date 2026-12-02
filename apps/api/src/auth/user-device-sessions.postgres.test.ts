@@ -2,9 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EmailEmulator, FakeSandboxProvider, USER_DEVICE_LIMIT } from "@rakazo/adapters";
-import { USER_DEVICE_PAIR_PATH, USER_DEVICE_PATH } from "@rakazo/contracts";
+import { USER_DEVICE_MCP_PATH, USER_DEVICE_PAIR_PATH, USER_DEVICE_PATH } from "@rakazo/contracts";
 import { deferred } from "@rakazo/core/test-async";
 import { lockOwner, runAsSystem } from "@rakazo/db";
+import { createLogger, createTestSink, getLogger, installLogger } from "@rakazo/logging";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sessionCookieHeader } from "../../../../packages/testkit/src/index.js";
 import type { AppHandles } from "../app.js";
@@ -342,5 +343,65 @@ describe.skipIf(!databaseUrl)("paired computers end with the sign-in that paired
       [signedOut.deviceId]: "session",
       [removed.deviceId]: "owner",
     });
+  });
+
+  it("registers a computer's MCP servers by name only, and forgets one it removed", async () => {
+    const secret = "sk-test-local-mcp-value";
+    const sink = createTestSink();
+    const previous = getLogger();
+    installLogger(createLogger({ service: "rakazo-api", sinks: [sink] }));
+    try {
+      const owner = await newAccount();
+      const cookie = await owner.signIn();
+      const device = await pair(cookie);
+      const register = (servers: object[]) =>
+        handles.app.request(USER_DEVICE_MCP_PATH, {
+          method: "PUT",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${device.token}`,
+            cookie,
+          },
+          body: JSON.stringify({ servers }),
+        });
+      const rows = () =>
+        runAsSystem("read local MCP servers", () =>
+          handles.prisma.mcpServer.findMany({ where: { deviceId: device.deviceId } }),
+        );
+
+      // Only a name is read; anything else the body carries is dropped.
+      const added = await register([{ name: "files", env: { TOKEN: secret }, args: [secret] }]);
+      expect(added.status).toBe(204);
+      const [row] = await rows();
+      expect(row).toMatchObject({
+        name: "files",
+        transport: "local",
+        command: "files",
+        userId: device.userId,
+        allBots: true,
+        secretId: null,
+        hasArgs: false,
+      });
+      expect(JSON.stringify(row)).not.toContain(secret);
+
+      // The sign-in must belong to the account the computer was paired for.
+      const stranger = await (await newAccount()).signIn();
+      const refused = await handles.app.request(USER_DEVICE_MCP_PATH, {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${device.token}`,
+          cookie: stranger,
+        },
+        body: JSON.stringify({ servers: [] }),
+      });
+      expect(refused.status).toBe(403);
+
+      expect((await register([])).status).toBe(204);
+      expect(await rows()).toEqual([]);
+      expect(JSON.stringify(sink.events)).not.toContain(secret);
+    } finally {
+      installLogger(previous);
+    }
   });
 });

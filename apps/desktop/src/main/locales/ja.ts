@@ -4,6 +4,8 @@ export const JA_MESSAGES: Record<string, string> = {
   "Computer Access…": "コンピュータへのアクセス…",
   "Revoke Local Computer Access": "ローカルコンピュータへのアクセスを取り消す",
   "Change Rakazo Server…": "Rakazoサーバを変更…",
+  "Switch Server": "サーバを切り替え",
+  "Add Server…": "サーバを追加…",
   "Hide {name}": "{name}を非表示",
   "Hide Others": "ほかを非表示",
   "Show All": "すべてを表示",
@@ -256,4 +258,7 @@ export const JA_MESSAGES: Record<string, string> = {
   "Allow {name} to show notifications?": "{name}に通知の表示を許可しますか？",
   "{name} was removed.": "{name}は削除されました。",
   "Move to Trash": "ゴミ箱に入れる",
+  "Let bots use the MCP server “{name}”?": "ボットに MCP サーバー「{name}」の使用を許可しますか？",
+  "Bots on {host} can start this on your computer with your account’s permissions:":
+    "{host} のボットは、あなたのアカウントの権限でこのコンピューター上でこれを起動できます：",
 };
