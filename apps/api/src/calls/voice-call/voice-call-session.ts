@@ -1,5 +1,6 @@
 import type { RouterClient } from "@orpc/server";
 import { createRouterClient } from "@orpc/server";
+import type { VoiceTranscription, VoiceTranscriptionStream } from "@rakazo/adapter-kit";
 import { pcmToWav } from "@rakazo/adapters";
 import type {
   Actor,
@@ -23,19 +24,31 @@ import {
   isSecretAskBlock,
   isThreadSnapshotEvent,
   pendingCallSecretAsk,
+  quickStartUtterances,
   reduceThreadSnapshot,
   runThreadSubscription,
   speechFromBlocks,
 } from "@rakazo/core";
 import { runAsTenant } from "@rakazo/db";
-import { bestEffort } from "@rakazo/logging";
+import { bestEffort, getLogger } from "@rakazo/logging";
 import type { createRouter } from "../../router.js";
 import { voiceErrorReply } from "../../voice/http-errors.js";
 import type { VoiceDeps } from "../voice.js";
 import { synthesizeVoice, transcribeVoice } from "../voice.js";
+import { openVoiceTranscription } from "./live-transcription.js";
 
 type Router = ReturnType<typeof createRouter>;
-type Clip = { bytes: Uint8Array; mimeType: string };
+type Clip = { bytes: Uint8Array; mimeType: string; renderMs: number };
+
+/** How long each step of a turn took, from the moment the person let go, until its first audio. */
+type TurnTiming = {
+  endedAt: number;
+  /** The words came from the transcription made while the person spoke. */
+  live?: boolean;
+  transcribeMs?: number;
+  sentMs?: number;
+  replyTextMs?: number;
+};
 
 export type VoiceCallDeps = VoiceDeps & { router: Router };
 
@@ -98,23 +111,62 @@ export function startVoiceCall(
   let streamRunId: string | null = null;
   let botEndedCall = false;
   let ended = false;
+  /** The turn being spoken, transcribed as it is heard. Undefined when that cannot be done. */
+  let live: Promise<VoiceTranscriptionStream | null | undefined> | null = null;
+  /** The next text said opens the reply to a turn, which starts on a short piece when it can. */
+  let replyOpening = false;
+  /** The latest turn, until its reply's first audio is sent. */
+  let timing: TurnTiming | null = null;
 
   const send = (frame: VoiceCallServerFrame) => {
     if (!ended) out.send(frame);
   };
 
+  const sinceTurn = (current: TurnTiming) => Date.now() - current.endedAt;
+
+  const replyWritten = () => {
+    if (timing) timing.replyTextMs ??= sinceTurn(timing);
+  };
+
+  const firstAudioSent = (clip: Clip, utterance: string) => {
+    const current = timing;
+    if (!current) return;
+    timing = null;
+    getLogger().info("voice_call.first_audio", {
+      "call.id": callId,
+      "bot.id": botId,
+      "voice_call.transcribe_ms": current.transcribeMs,
+      "voice_call.live_transcript": current.live ?? false,
+      "voice_call.sent_ms": current.sentMs,
+      "voice_call.reply_text_ms": current.replyTextMs,
+      "voice_call.render_ms": clip.renderMs,
+      "voice_call.first_audio_ms": sinceTurn(current),
+      "voice_call.first_utterance_chars": utterance.length,
+      "voice_call.first_audio_bytes": clip.bytes.byteLength,
+    });
+  };
+
   const newFeed = (): SpeechFeed =>
     createSpeechFeed<Clip>({
-      prepare: async (text, feedSignal) =>
-        (await rpc.voice.prepare({ text, botId }, { signal: feedSignal })).utterances,
-      render: (utterance, feedSignal) =>
-        runAsTenant(actor, () =>
+      prepare: async (text, feedSignal) => {
+        const opensReply = replyOpening;
+        replyOpening = false;
+        const { utterances } = await rpc.voice.prepare({ text, botId }, { signal: feedSignal });
+        return opensReply ? quickStartUtterances(utterances) : utterances;
+      },
+      render: async (utterance, feedSignal) => {
+        const started = Date.now();
+        const clip = await runAsTenant(actor, () =>
           synthesizeVoice(deps, actor, { text: utterance, botId, callId, signal: feedSignal }),
-        ),
+        );
+        return { ...clip, renderMs: Date.now() - started };
+      },
       // The device queues what it gets and plays it in order, so a clip is done once it is sent.
       play: async (clip, utterance) => {
         send({ type: "say", text: utterance, mimeType: clip.mimeType });
-        if (!ended) out.sendAudio(clip.bytes);
+        if (ended) return;
+        out.sendAudio(clip.bytes);
+        firstAudioSent(clip, utterance);
       },
     });
   let feed = newFeed();
@@ -153,6 +205,7 @@ export function startVoiceCall(
       const sentences = replySpeech.take(messages, replyRunId);
       if (sentences) {
         streamRunId = replyRunId;
+        replyWritten();
         void say(sentences, replyRunId);
       }
     }
@@ -179,6 +232,7 @@ export function startVoiceCall(
         const rest = lastBot.runId ? replySpeech.finish(lastBot.runId, text, lastBot.id) : text;
         // The new phase follows the reply's last audio, so the device knows the reply is whole.
         const phase = onScreen ? "on_screen" : "listening";
+        if (rest) replyWritten();
         void (rest ? say(rest) : Promise.resolve()).then(() => send({ type: "state", phase }));
         return;
       }
@@ -215,19 +269,52 @@ export function startVoiceCall(
     return thread;
   };
 
-  const runTurn = async (pcm: Uint8Array) => {
-    send({ type: "state", phase: "thinking" });
-    try {
-      const { text } = await runAsTenant(actor, () =>
-        transcribeVoice(deps, actor, {
-          audio: pcmToWav(pcm, VOICE_CALL_INPUT),
-          mimeType: "audio/wav",
+  const openLive = () =>
+    bestEffort(
+      "open a live transcription",
+      runAsTenant(actor, () =>
+        openVoiceTranscription(deps, actor, {
+          ...VOICE_CALL_INPUT,
           language: start.language,
-          callId,
           signal,
         }),
-      );
+      ),
+    );
+
+  /**
+   * A turn's words: from what was transcribed while the person spoke, else from the whole
+   * recording, which also checks a live transcript that heard nothing.
+   */
+  const transcribe = async (
+    pcm: Uint8Array,
+    turnLive: typeof live,
+    turnTiming: TurnTiming,
+  ): Promise<VoiceTranscription> => {
+    const stream = await turnLive;
+    const heardLive = stream && (await bestEffort("finish a live transcription", stream.finish()));
+    if (heardLive?.text.trim()) {
+      turnTiming.live = true;
+      return heardLive;
+    }
+    return runAsTenant(actor, () =>
+      transcribeVoice(deps, actor, {
+        audio: pcmToWav(pcm, VOICE_CALL_INPUT),
+        mimeType: "audio/wav",
+        language: start.language,
+        callId,
+        signal,
+      }),
+    );
+  };
+
+  const runTurn = async (pcm: Uint8Array, endedAt: number, turnLive: typeof live) => {
+    send({ type: "state", phase: "thinking" });
+    const turnTiming: TurnTiming = { endedAt };
+    timing = null;
+    try {
+      const { text } = await transcribe(pcm, turnLive, turnTiming);
       const words = text.trim();
+      turnTiming.transcribeMs = sinceTurn(turnTiming);
       send({ type: "heard", text: words });
       if (!words) {
         send({ type: "state", phase: awaitingReply ? "thinking" : "listening" });
@@ -258,6 +345,9 @@ export function startVoiceCall(
       const release = sends.track(callId, request);
       try {
         const receipt = await request;
+        turnTiming.sentMs = sinceTurn(turnTiming);
+        timing = turnTiming;
+        replyOpening = true;
         awaitedRunId =
           turn.kind === "answer"
             ? turn.runId
@@ -279,6 +369,8 @@ export function startVoiceCall(
   const finish = (reason: "hung_up" | "bot" | "signed_out" | "unavailable") => {
     if (ended) return;
     feed.stop();
+    void live?.then((stream) => stream?.close());
+    live = null;
     if (!botEndedCall) {
       // A hang-up closes the call server-side, which files its marker and lets the bot finish
       // what was asked on it, once every turn still being sent has landed.
@@ -330,13 +422,18 @@ export function startVoiceCall(
       if (ended || heardBytes + pcm.byteLength > MAX_TURN_PCM_BYTES) return;
       heard.push(pcm);
       heardBytes += pcm.byteLength;
+      live ??= openLive();
+      void live.then((stream) => stream?.write(pcm));
     },
     endTurn() {
       if (ended) return;
+      const endedAt = Date.now();
       const pcm = Buffer.concat(heard);
+      const turnLive = live;
       heard = [];
       heardBytes = 0;
-      turns = turns.then(() => runTurn(new Uint8Array(pcm)));
+      live = null;
+      turns = turns.then(() => runTurn(new Uint8Array(pcm), endedAt, turnLive));
     },
     stop() {
       feed.stop();
