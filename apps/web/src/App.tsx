@@ -5,6 +5,7 @@ import { LinkFaviconsContext, RemoteImagesContext } from "@rakazo/chat-ui/web";
 import {
   BOT_MCP_CONSENT_PATH,
   COMPUTER_SIGN_IN_CALLBACK_PATH,
+  DEVICE_SIGN_IN_PATH,
   mobileMcpOAuthReturnUrl,
   PAGE_WEB_APP_SPACE_PARAM,
 } from "@rakazo/contracts";
@@ -71,6 +72,10 @@ const PageReviewHost = lazyComponent(() =>
   import("./components/pages/PageReviewHost").then((module) => module.default),
 );
 const AuthPage = lazyComponent(() => import("./pages/auth/Auth").then((module) => module.AuthPage));
+const DeviceSignInPage = lazyComponent(() =>
+  import("./pages/auth/DeviceSignIn").then((module) => module.DeviceSignInPage),
+);
+
 const McpConsentPage = lazyComponent(() =>
   import("./pages/auth/McpConsent").then((module) => module.default),
 );
@@ -410,6 +415,16 @@ function SessionApp() {
                     <InvitePage />
                   ) : (
                     <Navigate to={`/sign-in?next=${encodeURIComponent(pathname)}`} replace />
+                  )
+                }
+              />
+              <Route
+                path={DEVICE_SIGN_IN_PATH}
+                element={
+                  user ? (
+                    <DeviceSignInPage />
+                  ) : (
+                    <Navigate to={`/sign-in?next=${DEVICE_SIGN_IN_PATH}`} replace />
                   )
                 }
               />
